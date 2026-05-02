@@ -1,0 +1,37 @@
+{
+  "name": "FastAPI MySQL DevContainer",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "vscode",
+  "mounts": [
+    "source=${localEnv:HOME}/.codex/auth.json,target=/home/vscode/.codexx/auth.json,type=bind"
+  ],
+  "features": {},
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "charliermarsh.ruff",
+        "ms-vscode-remote.remote-containers",
+        "ms-azuretools.vscode-docker",
+        "openai.chatgpt"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/workspace/.venv/bin/python",
+        "python.terminal.activateEnvironment": true,
+        "editor.formatOnSave": true,
+        "ruff.nativeServer": "on"
+      }
+    }
+  },
+  "postCreateCommand": "pwd && ls -la /workspace && test -f /workspace/pyproject.toml && cd /workspace && uv sync",
+  "forwardPorts": [
+    8000,
+    3306
+  ],
+  "remoteEnv": {
+    "OPENAI_API_KEY": "${localEnv:OPENAI_API_KEY}"
+  }
+}

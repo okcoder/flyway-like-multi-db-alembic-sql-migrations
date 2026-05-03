@@ -1,0 +1,7 @@
+CREATE DATABASE IF NOT EXISTS pii_db
+  DEFAULT CHARACTER SET utf8mb4
+  DEFAULT COLLATE utf8mb4_0900_ai_ci;
+
+CREATE USER IF NOT EXISTS 'pii_user'@'%' IDENTIFIED BY 'pii_password';
+
+GRANT ALL PRIVILEGES ON pii_db.* TO 'pii_user'@'%';

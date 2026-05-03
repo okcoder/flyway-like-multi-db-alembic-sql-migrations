@@ -41,45 +41,72 @@ DB 関連ファイルは `db/` 配下にまとめます。
 
 ```text
 db/
-├── alembic/
-│   ├── env.py
-│   ├── script.py.mako
-│   ├── sql_runner.py
-│   └── versions/
-│       ├── v001_01_create_todos.py
-│       ├── v001_02_insert_initial_todos.py
-│       └── v001_03_insert_initial_todos.py
-├── schema/
-│   └── v001_01_create_todos.sql
-└── data/
-    ├── local/
-    │   ├── v001_02_insert_initial_todos.sql
-    │   └── v001_03_insert_initial_todos.sql
-    ├── dev/
-    ├── stg/
-    └── prod/
+├── common/
+│   └── sql_runner.py
+├── app/
+│   ├── alembic/
+│   │   ├── env.py
+│   │   ├── script.py.mako
+│   │   └── versions/
+│   │       ├── v001_01_create_todos.py
+│   │       ├── v001_02_insert_initial_todos.py
+│   │       └── v001_03_insert_initial_todos.py
+│   ├── schema/
+│   │   └── v001_01_create_todos.sql
+│   └── data/
+│       ├── local/
+│       │   ├── v001_02_insert_initial_todos.sql
+│       │   └── v001_03_insert_initial_todos.sql
+│       ├── dev/
+│       ├── stg/
+│       └── prod/
+└── pii/
+    ├── alembic/
+    │   ├── env.py
+    │   ├── script.py.mako
+    │   └── versions/
+    │       └── v001_01_create_users.py
+    ├── schema/
+    │   └── v001_01_create_users.sql
+    └── data/
+        ├── local/
+        ├── dev/
+        ├── stg/
+        └── prod/
 ```
 
 ### ディレクトリの役割
 
 ```text
-db/alembic/  local用のAlembic実行基盤
-db/schema/   全環境共通のDDL
-db/data/     環境別の初期データ
+db/common/  SQL実行の共通処理
+db/app/     通常業務データ用DBのAlembic、DDL、環境別初期データ
+db/pii/     個人情報用DBのAlembic、DDL、環境別初期データ
 ```
 
-`schema` は全環境で同じSQLを使います。`data` は local / dev / stg / prod ごとにSQLを分けます。
+`app` と `pii` は接続先DB、接続ユーザー、権限、Alembic version table を分けます。`schema` は全環境で同じSQLを使い、`data` は local / dev / stg / prod ごとにSQLを分けます。
+
+```text
+db/app/schema/       通常業務データ用DBのDDL
+db/app/data/<env>/   通常業務データ用DBの環境別初期データ
+db/pii/schema/       個人情報用DBのDDL
+db/pii/data/<env>/   個人情報用DBの環境別初期データ
+```
+
+MySQL ではスキーマはデータベースに相当します。通常データ用DBと個人情報用DBは環境ごとに名前が変わる可能性があるため、PII用SQLにはDB名を直接書きません。
 
 ### 命名規則
 
 SQL と Alembic version file は 1:1 にします。
 
 ```text
-db/alembic/versions/v001_01_create_todos.py
-  -> db/schema/v001_01_create_todos.sql
+db/app/alembic/versions/v001_01_create_todos.py
+  -> db/app/schema/v001_01_create_todos.sql
 
-db/alembic/versions/v001_02_insert_initial_todos.py
-  -> db/data/local/v001_02_insert_initial_todos.sql
+db/app/alembic/versions/v001_02_insert_initial_todos.py
+  -> db/app/data/local/v001_02_insert_initial_todos.sql
+
+db/pii/alembic/versions/v001_01_create_users.py
+  -> db/pii/schema/v001_01_create_users.sql
 ```
 
 番号は以下の意味です。
@@ -97,6 +124,7 @@ _02    main version内の実行順
 v001_01_create_todos.sql
 v001_02_insert_initial_todos.sql
 v001_03_insert_initial_todos.sql
+v001_01_create_users.sql
 ```
 
 ### local の実行
@@ -106,21 +134,29 @@ local ではアプリ起動時に Alembic が未適用の migration を自動実
 手動で Alembic を実行する場合:
 
 ```bash
-uv run alembic upgrade head
+uv run alembic -n app upgrade head
+uv run alembic -n pii upgrade head
 ```
 
 Alembic version file は、対応するSQLを1つだけ実行します。
 
 ```python
 def upgrade() -> None:
-    run_sql_file("schema/v001_01_create_todos.sql")
+    run_sql_file("app/schema/v001_01_create_todos.sql")
 ```
 
 data SQL の場合は local 用SQLだけを呼びます。
 
 ```python
 def upgrade() -> None:
-    run_sql_file("data/local/v001_02_insert_initial_todos.sql")
+    run_sql_file("app/data/local/v001_02_insert_initial_todos.sql")
+```
+
+PII用SQLは、PII専用のAlembic環境が `PII_DATABASE_URL` で接続して実行します。SQL内にはDB名を書きません。
+
+```python
+def upgrade() -> None:
+    run_sql_file("pii/schema/v001_01_create_users.sql")
 ```
 
 `downgrade()` は原則 `pass` にします。rollback が必要な場合は、自動down migrationではなく、対象環境とデータ状況を確認して個別SQLで対応します。
@@ -132,37 +168,41 @@ dev / stg / prod では Alembic を使わず、mysql クライアントでSQLを
 schema SQL は全環境共通です。
 
 ```bash
-mysql -h <host> -P <port> -u <user> -p <database> < db/schema/v001_01_create_todos.sql
+mysql -h <host> -P <port> -u <user> -p <database> < db/app/schema/v001_01_create_todos.sql
+mysql -h <host> -P <port> -u <pii_user> -p <pii_database> < db/pii/schema/v001_01_create_users.sql
 ```
 
 data SQL は環境ごとのディレクトリから選びます。
 
 ```bash
-mysql -h <host> -P <port> -u <user> -p <database> < db/data/dev/v<number>_<name>.sql
-mysql -h <host> -P <port> -u <user> -p <database> < db/data/stg/v<number>_<name>.sql
-mysql -h <host> -P <port> -u <user> -p <database> < db/data/prod/v<number>_<name>.sql
+mysql -h <host> -P <port> -u <user> -p <database> < db/app/data/dev/v<number>_<name>.sql
+mysql -h <host> -P <port> -u <user> -p <database> < db/app/data/stg/v<number>_<name>.sql
+mysql -h <host> -P <port> -u <user> -p <database> < db/app/data/prod/v<number>_<name>.sql
 ```
 
 prod の `data` には、サンプルデータではなく必須マスタデータだけを置きます。local / dev / stg 用の初期データを prod で実行しないでください。
 
+dev / stg / prod では、DDL実行前にDB管理者権限で個人情報用DBの作成とPII専用ユーザーへの権限付与を済ませてください。local では `.devcontainer/mysql-init/01-create-pii-db.sql` が新規DBコンテナ初期化時に `pii_db` と `pii_user` を作成します。local のPII接続先を変える場合は `PII_DATABASE_URL` も変更します。
+
 ### 新しいDB変更を追加する手順
 
-1. `db/schema/` または `db/data/<env>/` にSQLを追加します。
-2. 同じ番号・同じ名前で `db/alembic/versions/` にPython fileを追加します。
-3. Python file の `upgrade()` から対応するSQLを1つだけ呼びます。
-4. dev / stg / prod で実行する必要があるdata SQLは、各環境ディレクトリに同じ番号で用意します。
+1. 対象DBに応じて `db/app/` または `db/pii/` を選びます。
+2. `schema/` または `data/<env>/` にSQLを追加します。
+3. 同じ番号・同じ名前で `alembic/versions/` にPython fileを追加します。
+4. Python file の `upgrade()` から対応するSQLを1つだけ呼びます。
+5. dev / stg / prod で実行する必要があるdata SQLは、各環境ディレクトリに同じ番号で用意します。
 
 例:
 
 ```text
-db/alembic/versions/v002_01_add_users.py
-db/schema/v002_01_add_users.sql
+db/app/alembic/versions/v002_01_add_users.py
+db/app/schema/v002_01_add_users.sql
 
-db/alembic/versions/v002_02_insert_user_roles.py
-db/data/local/v002_02_insert_user_roles.sql
-db/data/dev/v002_02_insert_user_roles.sql
-db/data/stg/v002_02_insert_user_roles.sql
-db/data/prod/v002_02_insert_user_roles.sql
+db/app/alembic/versions/v002_02_insert_user_roles.py
+db/app/data/local/v002_02_insert_user_roles.sql
+db/app/data/dev/v002_02_insert_user_roles.sql
+db/app/data/stg/v002_02_insert_user_roles.sql
+db/app/data/prod/v002_02_insert_user_roles.sql
 ```
 
 ## 確認
@@ -197,7 +237,7 @@ mysql -h 127.0.0.1 -P 3306 -u app_user -p app_db
 Trigger を含む SQL を手動実行する場合:
 
 ```bash
-mysql -h 127.0.0.1 -P 3306 -u app_user -p app_db < db/schema/v001_01_create_todos.sql
+mysql -h 127.0.0.1 -P 3306 -u app_user -p app_db < db/app/schema/v001_01_create_todos.sql
 ```
 
 Binary log が有効な MySQL で `ERROR 1419 (HY000)` が出る場合は、DB管理者権限で `log_bin_trust_function_creators=1` を有効化してから実行します。

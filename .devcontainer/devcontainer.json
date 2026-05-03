@@ -5,7 +5,6 @@
   "workspaceFolder": "/workspace",
   "remoteUser": "vscode",
   "mounts": [
-    "source=${localEnv:HOME}/.codex/auth.json,target=/home/vscode/.codexx/auth.json,type=bind"
   ],
   "features": {},
   "customizations": {
@@ -28,10 +27,15 @@
   },
   "postCreateCommand": "pwd && ls -la /workspace && test -f /workspace/pyproject.toml && cd /workspace && uv sync",
   "forwardPorts": [
-    8000,
-    3306
+    8000
   ],
   "remoteEnv": {
     "OPENAI_API_KEY": "${localEnv:OPENAI_API_KEY}"
+  },
+  "portsAttributes": {
+    "8000": {
+      "label": "FastAPI",
+      "onAutoForward": "notify"
+    }
   }
 }

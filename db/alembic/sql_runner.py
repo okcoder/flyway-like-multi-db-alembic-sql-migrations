@@ -29,8 +29,8 @@ def _split_sql_statements(sql: str) -> list[str]:
     return statements
 
 
-def run_sql_file(filename: str) -> None:
-    sql_path = Path(__file__).resolve().parents[1] / "sql" / filename
+def run_sql_file(relative_path: str) -> None:
+    sql_path = Path(__file__).resolve().parents[1] / relative_path
     statements = _split_sql_statements(sql_path.read_text(encoding="utf-8"))
     for statement in statements:
         op.execute(statement)
